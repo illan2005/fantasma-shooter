@@ -1,0 +1,11 @@
+Model Information:
+* title:	bosque de hadas
+* source:	https://sketchfab.com/3d-models/bosque-de-hadas-c3d597888a874a108ca7c2503a3b24e3
+* author:	xDiegoskix (https://sketchfab.com/xDiegoskix)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "bosque de hadas" (https://sketchfab.com/3d-models/bosque-de-hadas-c3d597888a874a108ca7c2503a3b24e3) by xDiegoskix (https://sketchfab.com/xDiegoskix) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
