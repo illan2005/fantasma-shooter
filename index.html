@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Juego VR – Fantasma Shooter en el Bosque</title>
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/donmccurdy/aframe-extras@v7.2.0/dist/aframe-extras.min.js"></script>
+
+  <script>
+    let puntuacion = 0;
+    let tiempoRestante = 120; 
+    let juegoTerminado = false;
+    const VELOCIDAD_PROYECTIL = -20; // Velocidad del proyectil
+
+    function random(min, max) {
+      return Math.random() * (max - min) + min;
+    }
+
+    // 1. Componente para generar un proyectil al hacer clic
+    AFRAME.registerComponent("disparar", {
+      init: function () {
+        const sceneEl = this.el.sceneEl;
+        this.el.addEventListener("click", () => {
+          if (juegoTerminado) return;
+
+          // Crear el proyectil (una pequeña esfera)
+          const proyectil = document.createElement("a-sphere");
+          proyectil.setAttribute("radius", 0.1);
+          proyectil.setAttribute("color", "#FF0000"); // Bala roja
+          proyectil.setAttribute("bullet", ""); // Añade el componente de la bala
+          
+          // Posicionar el proyectil delante de la cámara
+          const camera = document.querySelector("#camera");
+          const camWorldPos = camera.object3D.getWorldPosition(new THREE.Vector3());
+          proyectil.setAttribute("position", camWorldPos.x + ' ' + camWorldPos.y + ' ' + camWorldPos.z);
+
+          // Obtener la dirección de la cámara (por donde mira el jugador)
+          const camDirection = camera.object3D.getWorldDirection(new THREE.Vector3());
+          
+          // Almacenar la dirección y velocidad en los datos del proyectil
+          proyectil.object3D.userData.direction = camDirection.multiplyScalar(VELOCIDAD_PROYECTIL);
+          
+          sceneEl.appendChild(proyectil);
+        });
+      }
+    });
+
+    // 2. Componente para mover el proyectil y detectar colisiones
+    AFRAME.registerComponent("bullet", {
+        init: function() {
+            this.fantasma = document.querySelector("#fantasma");
+            this.posicionFantasma = this.fantasma.object3D.position; 
+            this.collisionDistance = 0.5; // Distancia para colisión
+            this.direction = this.el.object3D.userData.direction;
+        },
+        tick: function(time, deltaTime) {
+            if (juegoTerminado) return;
+
+            // Mover el proyectil
+            const deltaSeconds = deltaTime / 1000;
+            this.el.object3D.position.add(this.direction.clone().multiplyScalar(deltaSeconds));
+
+            // Detección de colisión simple
+            const proyectilPos = this.el.object3D.position;
+            const distance = proyectilPos.distanceTo(this.posicionFantasma);
+            
+            if (distance < this.collisionDistance) {
+                // Solo puntuar si el fantasma está visible
+                if (this.fantasma && this.fantasma.getAttribute('visible')) {
+                    puntuacion++;
+                    document.querySelector("#score").setAttribute("value", "Puntos: " + puntuacion);
+                    this.fantasma.emit('golpeado'); 
+                }
+                
+                // ELIMINACIÓN INMEDIATA DEL PROYECTIL
+                this.el.remove(); 
+                return; 
+            }
+
+            // Eliminar el proyectil si está muy lejos
+            if (proyectilPos.z < -20 || proyectilPos.z > 5) {
+                this.el.remove();
+            }
+        }
+    });
+
+    // 3. Componente para que el fantasma reaparezca al ser golpeado
+    AFRAME.registerComponent("desaparece-y-reaparece", {
+      init: function () {
+        this.el.addEventListener("golpeado", () => { 
+          if (juegoTerminado) return;
+
+          this.el.setAttribute("visible", false);
+          
+          setTimeout(() => {
+            let nuevaX = random(-4, 4);
+            // CORRECCIÓN CLAVE: Aumentar el límite inferior a 3.5 metros para evitar la aparición bajo tierra.
+            let nuevaY = random(3.5, 4.5); 
+            let nuevaZ = random(-6, -2); // Rango de aparición
+
+            // 1. Aplicar la nueva posición
+            this.el.setAttribute("position", `${nuevaX} ${nuevaY} ${nuevaZ}`);
+            this.el.setAttribute("visible", true);
+            
+            // 2. Actualizar las posiciones iniciales para que el componente 'flotar' funcione
+            if (this.el.components.flotar) {
+                this.el.components.flotar.initialY = nuevaY; 
+                this.el.components.flotar.initialX = nuevaX; 
+            }
+          }, 500); 
+        });
+      }
+    });
+
+    // Fantasma flotando (Movimiento horizontal y vertical aumentado y más rápido)
+    AFRAME.registerComponent("flotar", {
+        init: function() {
+            // Guardar las posiciones iniciales X y Y
+            this.initialX = this.el.object3D.position.x;
+            this.initialY = this.el.object3D.position.y;
+            
+            // Amplitud del movimiento
+            this.amplitudY = 0.4; // 40 cm vertical
+            this.amplitudX = 0.5; // 50 cm horizontal
+        },
+        tick: function (time) {
+            // Movimiento Vertical (Y)
+            const desplazamientoY = Math.sin(time / 600) * this.amplitudY; 
+            
+            // Movimiento Horizontal (X)
+            const desplazamientoX = Math.cos(time / 900) * this.amplitudX;
+            
+            // Aplicar las nuevas posiciones
+            this.el.object3D.position.y = this.initialY + desplazamientoY;
+            this.el.object3D.position.x = this.initialX + desplazamientoX;
+        }
+    });
+
+    // Temporizador
+    window.onload = function () {
+      const textoTiempo = document.querySelector("#time");
+      const textoFinal = document.querySelector("#final");
+      const scene = document.querySelector("a-scene");
+      scene.setAttribute("disparar", ""); // Inicializa el componente de disparo en la escena
+
+      let intervalo = setInterval(() => {
+        if (juegoTerminado) return;
+
+        tiempoRestante--;
+        textoTiempo.setAttribute("value", "Tiempo: " + tiempoRestante + "s");
+
+        if (tiempoRestante <= 0) {
+          juegoTerminado = true;
+          clearInterval(intervalo);
+          textoFinal.setAttribute("value", "FIN DEL JUEGO - Puntuación final: " + puntuacion);
+        }
+      }, 1000);
+    };
+  </script>
+</head>
+
+<body>
+  <a-scene fog="type: exponential; color: #556; density: 0.08" cursor="rayOrigin: mouse" movement-controls="speed: 0.1">
+
+    <a-sky color="#3C7F9B"></a-sky>
+
+    <a-entity gltf-model="url(assets/bosque/scene.gltf)"
+      position="0 0 -5"
+      scale="5 5 5">
+    </a-entity>
+    
+    <a-entity id="fantasma"
+      gltf-model="url(assets/fantasma/scene.gltf)"
+      position="0 3 -5"
+      scale="0.5 0.5 0.5"
+      desaparece-y-reaparece
+      flotar
+      animation__rot="property: rotation; to: 0 360 0; loop: true; dur: 4000; easing: linear;"> 
+
+      <a-light type="point" intensity="0.8" color="#ffffff" distance="6"></a-light>
+    </a-entity>
+
+    <a-entity position="0 1.6 0">
+      <a-camera id="camera" wasd-controls="enabled: false">
+        
+        <!-- ASPIRADORA TIPO POLTERGUST – HECHA CON GEOMETRÍA -->
+<a-entity id="aspiradora" position="0.45 -0.45 -1.15" rotation="0 15 0">
+
+  <!-- DEPÓSITO TRASERO (tanque redondo) -->
+  <a-sphere
+    radius="0.18"
+    color="#4a4a4a"
+    position="0 -0.05 0">
+  </a-sphere>
+
+  <!-- CUBIERTA DEL TANQUE -->
+  <a-cylinder
+    height="0.08"
+    radius="0.13"
+    color="#2b2b2b"
+    position="0 0.12 0">
+  </a-cylinder>
+
+  <!-- CUERPO PRINCIPAL (parte central alargada) -->
+  <a-box
+    depth="0.45"
+    height="0.20"
+    width="0.22"
+    color="#555"
+    position="0 0 -0.25"
+    radius="0.05">
+  </a-box>
+
+  <!-- DETALLE DE PANEL LATERAL -->
+  <a-box
+    depth="0.40"
+    height="0.12"
+    width="0.26"
+    color="#222"
+    opacity="0.7"
+    position="0 0 -0.25">
+  </a-box>
+
+  <!-- MANGO SUPERIOR (para sujetar) -->
+  <a-box
+    depth="0.10"
+    height="0.07"
+    width="0.25"
+    color="#111"
+    position="0 0.15 -0.15">
+  </a-box>
+
+  <!-- EMPUÑADURA TRASERA -->
+  <a-cylinder
+    height="0.22"
+    radius="0.045"
+    color="#333"
+    rotation="0 0 90"
+    position="-0.10 0 -0.10">
+  </a-cylinder>
+
+  <!-- CONECTOR DEL TUBO -->
+  <a-cylinder
+    height="0.12"
+    radius="0.07"
+    color="#444"
+    rotation="90 0 0"
+    position="0 0 -0.45">
+  </a-cylinder>
+
+  <!-- TUBO PRINCIPAL DE SUCCIÓN -->
+  <a-cylinder
+    height="0.40"
+    radius="0.055"
+    color="#888"
+    rotation="90 0 0"
+    position="0 0 -0.70">
+  </a-cylinder>
+
+  <!-- BOQUILLA FRONTAL – Más ancha como Luigi’s Mansion -->
+  <a-box
+    width="0.18"
+    height="0.14"
+    depth="0.20"
+    color="#222"
+    position="0 0 -0.95">
+  </a-box>
+
+  <!-- ENTRADA DE SUCCIÓN REDONDEADA -->
+  <a-cylinder
+    height="0.07"
+    radius="0.09"
+    rotation="90 0 0"
+    color="#000"
+    position="0 0 -1.02">
+  </a-cylinder>
+
+  <!-- LUZ FRONTAL VERDE / ESTILO POLTERGUST -->
+  <a-light
+    type="spot"
+    color="#80FF80"
+    intensity="1.8"
+    distance="2"
+    angle="25"
+    position="0 0 -1.00"
+    rotation="0 0 0">
+  </a-light>
+
+</a-entity>
+
+        
+        <a-text id="time"
+          value="Tiempo: 120s"
+          position="-0.8 0.45 -1"
+          color="#FFF"
+          width="2.5">
+        </a-text>
+
+        <a-text id="score"
+          value="Puntos: 0"
+          position="-0.8 0.32 -1"
+          color="#FFF"
+          width="2.5">
+        </a-text>
+
+        <a-text id="final"
+          value=""
+          position="-1.2 0.1 -1"
+          color="red"
+          width="3">
+        </a-text>
+
+        <a-cursor color="white"></a-cursor>
+      </a-camera>
+    </a-entity>
+
+  </a-scene>
+</body>
+</html>
